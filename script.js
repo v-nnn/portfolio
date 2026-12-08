@@ -1,1108 +1,627 @@
 /**
- * Portfolio Website JavaScript
- * Author: Vishav Nandha
- * Description: Handles all interactive elements, animations, and functionality for the portfolio website
- */
-
-// Wait for DOM to be fully loaded before executing scripts
-document.addEventListener('DOMContentLoaded', () => {
-    'use strict';
-    
-    // Initialize all modules
-    try {
-        ThemeManager.init();
-        NavigationManager.init();
-        AnimationController.init();
-        TypingEffect.init();
-        SkillsManager.init();
-        ProjectsManager.init();
-        FormManager.init();
-        ScrollManager.init();
-        ParticlesManager.init();
-    } catch (error) {
-        console.error('Initialization error:', error);
-        // Continue execution with graceful degradation
-    }
-});
-
-/**
- * Theme Manager
- * Handles the dark/light mode toggle functionality and user preference storage
- */
-const ThemeManager = (() => {
-    // Private variables
-    const themeToggle = document.getElementById('themeToggle');
-    const THEME_STORAGE_KEY = 'portfolio-theme-preference';
-    const DARK_THEME = 'dark';
-    const LIGHT_THEME = 'light';
-    let currentTheme = LIGHT_THEME;
-    
-    // Get user's preferred color scheme
-    const getPreferredColorScheme = () => {
-        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            return DARK_THEME;
-        }
-        return LIGHT_THEME;
-    };
-    
-    // Check for saved theme preference or use preferred color scheme
-    const getSavedTheme = () => {
-        try {
-            const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-            return savedTheme || getPreferredColorScheme();
-        } catch (error) {
-            console.warn('Error accessing localStorage:', error);
-            return getPreferredColorScheme();
-        }
-    };
-    
-    // Save theme preference to localStorage
-    const saveThemePreference = (theme) => {
-        try {
-            localStorage.setItem(THEME_STORAGE_KEY, theme);
-        } catch (error) {
-            console.warn('Error saving theme preference:', error);
-        }
-    };
-    
-    // Apply theme to document
-    const applyTheme = (theme) => {
-        document.documentElement.setAttribute('data-theme', theme);
-        currentTheme = theme;
-    };
-    
-    // Toggle between light and dark themes
-    const toggleTheme = () => {
-        const newTheme = currentTheme === DARK_THEME ? LIGHT_THEME : DARK_THEME;
-        applyTheme(newTheme);
-        saveThemePreference(newTheme);
-    };
-    
-    // Initialize theme manager
-    const init = () => {
-        if (!themeToggle) {
-            console.warn('Theme toggle button not found');
-            return;
-        }
-        
-        // Load saved theme
-        const savedTheme = getSavedTheme();
-        applyTheme(savedTheme);
-        
-        // Add event listener to theme toggle button
-        themeToggle.addEventListener('click', toggleTheme);
-        
-        // Listen for system theme changes
-        if (window.matchMedia) {
-            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-                const newTheme = e.matches ? DARK_THEME : LIGHT_THEME;
-                applyTheme(newTheme);
-                saveThemePreference(newTheme);
-            });
-        }
-    };
-    
-    // Public API
-    return {
-        init,
-        getCurrentTheme: () => currentTheme,
-        toggleTheme
-    };
-})();
-
-/**
- * Navigation Manager
- * Handles mobile navigation toggle and active link highlighting
- */
-const NavigationManager = (() => {
-    // Private variables
-    const navToggle = document.getElementById('navToggle');
-    const navMenu = document.querySelector('.nav-menu');
-    const navLinks = document.querySelectorAll('.nav-link');
-    const header = document.querySelector('.header');
-    
-    // Toggle mobile navigation menu
-    const toggleNavMenu = () => {
-        if (!navMenu) return;
-        
-        navMenu.classList.toggle('active');
-        
-        // Toggle aria-expanded attribute for accessibility
-        const isExpanded = navMenu.classList.contains('active');
-        navToggle.setAttribute('aria-expanded', isExpanded);
-        
-        // Prevent body scrolling when menu is open
-        document.body.style.overflow = isExpanded ? 'hidden' : '';
-    };
-    
-    // Close navigation menu when a link is clicked
-    const closeNavMenu = () => {
-        if (!navMenu) return;
-        navMenu.classList.remove('active');
-        navToggle.setAttribute('aria-expanded', 'false');
-        document.body.style.overflow = '';
-    };
-    
-    // Update active link based on scroll position
-    const updateActiveLink = () => {
-        const scrollPosition = window.scrollY;
-        
-        // Find all section elements
-        const sections = document.querySelectorAll('section[id]');
-        
-        sections.forEach(section => {
-            const sectionTop = section.offsetTop - 100;
-            const sectionHeight = section.offsetHeight;
-            const sectionId = section.getAttribute('id');
-            
-            if (scrollPosition >= sectionTop && scrollPosition < sectionTop + sectionHeight) {
-                // Remove active class from all links
-                navLinks.forEach(link => {
-                    link.classList.remove('active');
-                });
-                
-                // Add active class to current section link
-                try {
-                    const currentLink = document.querySelector(`.nav-link[href="#${sectionId}"]`);
-                    if (currentLink) {
-                        currentLink.classList.add('active');
-                    }
-                } catch (error) {
-                    console.warn(`Error updating active link for section #${sectionId}:`, error);
-                }
-            }
-        });
-    };
-    
-    // Handle header style on scroll
-    const handleHeaderScroll = () => {
-        if (!header) return;
-        
-        if (window.scrollY > 50) {
-            header.classList.add('scrolled');
-        } else {
-            header.classList.remove('scrolled');
-        }
-    };
-    
-    // Initialize navigation manager
-    const init = () => {
-        // Add event listener to navigation toggle button
-        if (navToggle) {
-            navToggle.addEventListener('click', toggleNavMenu);
-        }
-        
-        // Add event listeners to navigation links
-        navLinks.forEach(link => {
-            link.addEventListener('click', closeNavMenu);
-        });
-        
-        // Add scroll event listeners for header and active link
-        window.addEventListener('scroll', () => {
-            handleHeaderScroll();
-            updateActiveLink();
-        }, { passive: true });
-        
-        // Initialize header state
-        handleHeaderScroll();
-        updateActiveLink();
-    };
-    
-    // Public API
-    return {
-        init,
-        closeNavMenu
-    };
-})();
-
-/**
- * Animation Controller
- * Manages scroll-triggered animations and reveals elements as they come into view
- */
-const AnimationController = (() => {
-    // Elements to animate
-    let animatedElements = [];
-    
-    // Animation classes to apply
-    const ANIMATION_CLASSES = {
-        fadeIn: 'animate-fadeIn',
-        slideUp: 'animate-slideUp',
-        slideRight: 'animate-slideRight',
-        slideLeft: 'animate-slideLeft'
-    };
-    
-    // Default animation options
-    const defaultOptions = {
-        threshold: 0.2,
-        once: true
-    };
-    
-    // Set up the Intersection Observer
-    const setupObserver = (elements, options = {}) => {
-        const observerOptions = { ...defaultOptions, ...options };
-        
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    const element = entry.target;
-                    const animationType = element.dataset.animation || 'fadeIn';
-                    const delay = element.dataset.delay || 0;
-                    
-                    // Add animation class after specified delay
-                    setTimeout(() => {
-                        element.classList.add(ANIMATION_CLASSES[animationType]);
-                    }, delay);
-                    
-                    // Stop observing if animation should only happen once
-                    if (observerOptions.once) {
-                        observer.unobserve(element);
-                    }
-                } else if (!observerOptions.once) {
-                    // Remove animation class when element is not in view
-                    const element = entry.target;
-                    const animationType = element.dataset.animation || 'fadeIn';
-                    element.classList.remove(ANIMATION_CLASSES[animationType]);
-                }
-            });
-        }, {
-            root: null,
-            rootMargin: '0px',
-            threshold: observerOptions.threshold
-        });
-        
-        elements.forEach(element => {
-            observer.observe(element);
-        });
-        
-        return observer;
-    };
-    
-    // Initialize animation elements
-    const initAnimationElements = () => {
-        // Find all elements with data-animation attribute
-        const elements = document.querySelectorAll('[data-animation]');
-        animatedElements = Array.from(elements);
-        
-        // Add initial hidden state to all animated elements
-        animatedElements.forEach(element => {
-            element.style.opacity = '0';
-        });
-        
-        // Set up the intersection observer
-        if (animatedElements.length > 0) {
-            if ('IntersectionObserver' in window) {
-                setupObserver(animatedElements);
-            } else {
-                // Fallback for browsers that don't support Intersection Observer
-                animatedElements.forEach(element => {
-                    element.style.opacity = '1';
-                    const animationType = element.dataset.animation || 'fadeIn';
-                    element.classList.add(ANIMATION_CLASSES[animationType]);
-                });
-            }
-        }
-    };
-    
-    // Add animation to specific elements
-    const addAnimation = (selector, animationType, options = {}) => {
-        const elements = document.querySelectorAll(selector);
-        
-        if (elements.length > 0) {
-            elements.forEach(element => {
-                element.dataset.animation = animationType;
-                element.style.opacity = '0';
-                animatedElements.push(element);
-            });
-            
-            if ('IntersectionObserver' in window) {
-                setupObserver(Array.from(elements), options);
-            } else {
-                // Fallback for browsers that don't support Intersection Observer
-                elements.forEach(element => {
-                    element.style.opacity = '1';
-                    element.classList.add(ANIMATION_CLASSES[animationType]);
-                });
-            }
-        }
-    };
-    
-    // Initialize animation controller
-    const init = () => {
-        // Check if IntersectionObserver is supported
-        if (!('IntersectionObserver' in window)) {
-            console.warn('IntersectionObserver not supported. Using fallback animation method.');
-        }
-        
-        // Initialize animations with a slight delay to ensure page is ready
-        setTimeout(() => {
-            initAnimationElements();
-            
-            // Add specific animations to elements that don't have data-animation attribute
-            addAnimation('.about-content', 'fadeIn');
-            addAnimation('.skill-item', 'slideUp', { threshold: 0.1 });
-            addAnimation('.project-card', 'slideUp', { threshold: 0.1 });
-            addAnimation('.timeline-item', 'slideRight', { threshold: 0.1 });
-            addAnimation('.education-item', 'slideUp', { threshold: 0.1 });
-            addAnimation('.contact-item', 'slideLeft', { threshold: 0.1 });
-            addAnimation('.contact-form-container', 'fadeIn', { threshold: 0.1 });
-        }, 100);
-    };
-    
-    // Public API
-    return {
-        init,
-        addAnimation
-    };
-})();
-
-/**
- * Typing Effect
- * Creates a typing animation for the hero title and subtitle
- */
-const TypingEffect = (() => {
-    // Private variables
-    const typingName = document.getElementById('typingName');
-    const typingSubtitle = document.getElementById('typingSubtitle');
-    
-    // Create typing effect for an element
-    const createTypingEffect = (element, text, speed = 100, startDelay = 0) => {
-        if (!element) return;
-        
-        // Store original text
-        const originalText = text || element.textContent;
-        
-        // Clear the element's text content
-        element.textContent = '';
-        element.style.opacity = '1';
-        
-        // Add typing cursor
-        element.style.borderRight = '3px solid var(--primary-color)';
-        element.style.animation = 'blink 0.7s infinite';
-        
-        let i = 0;
-        
-        // Delay the start of typing
-        setTimeout(() => {
-            // Type each character
-            const typingInterval = setInterval(() => {
-                if (i < originalText.length) {
-                    element.textContent += originalText.charAt(i);
-                    i++;
-                } else {
-                    clearInterval(typingInterval);
-                    
-                    // Remove typing cursor after typing is complete
-                    setTimeout(() => {
-                        element.style.borderRight = 'none';
-                        element.style.animation = 'none';
-                    }, 1000);
-                }
-            }, speed);
-        }, startDelay);
-    };
-    
-    // Initialize typing effect
-    const init = () => {
-        // Create typing effect for name
-        if (typingName) {
-            const nameText = typingName.textContent;
-            createTypingEffect(typingName, nameText, 100, 500);
-        }
-        
-        // Create typing effect for subtitle
-        if (typingSubtitle) {
-            const subtitleText = typingSubtitle.textContent;
-            createTypingEffect(typingSubtitle, subtitleText, 80, 2000);
-        }
-    };
-    
-    // Public API
-    return {
-        init,
-        createTypingEffect
-    };
-})();
-
-/**
- * Skills Manager
- * Handles skills category filtering and skill progress bar animations
- */
-const SkillsManager = (() => {
-    // Private variables
-    const categoryButtons = document.querySelectorAll('.category-btn');
-    const skillsCategories = document.querySelectorAll('.skills-category');
-    const skillsContent = document.querySelector('.skills-content');
-    const skillBars = document.querySelectorAll('.skill-progress');
-    
-    // Switch between skills categories
-    const switchCategory = (categoryId) => {
-        if (!skillsCategories.length) return;
-        
-        // Remove active class from all categories
-        skillsCategories.forEach(category => {
-            category.classList.remove('active');
-        });
-        
-        // Remove active class from all buttons
-        categoryButtons.forEach(button => {
-            button.classList.remove('active');
-        });
-        
-        // Add active class to selected category
-        const selectedCategory = document.querySelector(`.skills-category[data-category="${categoryId}"]`);
-        if (selectedCategory) {
-            selectedCategory.classList.add('active');
-        }
-        
-        // Add active class to selected button
-        const selectedButton = document.querySelector(`.category-btn[data-category="${categoryId}"]`);
-        if (selectedButton) {
-            selectedButton.classList.add('active');
-        }
-        
-        // Animate skill bars in the selected category
-        animateSkillBars(selectedCategory);
-    };
-    
-    // Animate skill progress bars
-    const animateSkillBars = (container = document) => {
-        // Find all skill progress bars in the container
-        const progressBars = container.querySelectorAll('.skill-progress');
-        
-        if (!progressBars.length) return;
-        
-        // Reset progress bars
-        progressBars.forEach(bar => {
-            bar.style.width = '0';
-        });
-        
-        // Animate progress bars
-        setTimeout(() => {
-            progressBars.forEach(bar => {
-                const progress = bar.getAttribute('data-progress') || 0;
-                bar.style.width = `${progress}%`;
-            });
-        }, 200);
-    };
-    
-    // Initialize skills manager
-    const init = () => {
-        if (!categoryButtons.length || !skillsCategories.length) return;
-        
-        // Add event listeners to category buttons
-        categoryButtons.forEach(button => {
-            button.addEventListener('click', () => {
-                const categoryId = button.getAttribute('data-category');
-                if (categoryId) {
-                    switchCategory(categoryId);
-                }
-            });
-        });
-        
-        // Set up intersection observer for skills content
-        if ('IntersectionObserver' in window && skillsContent) {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        // Get active category and animate its skill bars
-                        const activeCategory = document.querySelector('.skills-category.active');
-                        if (activeCategory) {
-                            animateSkillBars(activeCategory);
-                        }
-                        
-                        // Stop observing after animation
-                        observer.unobserve(entry.target);
-                    }
-                });
-            }, {
-                threshold: 0.2
-            });
-            
-            observer.observe(skillsContent);
-        } else {
-            // Fallback for browsers that don't support Intersection Observer
-            setTimeout(() => {
-                const activeCategory = document.querySelector('.skills-category.active');
-                if (activeCategory) {
-                    animateSkillBars(activeCategory);
-                }
-            }, 1000);
-        }
-    };
-    
-    // Public API
-    return {
-        init,
-        switchCategory,
-        animateSkillBars
-    };
-})();
-
-/**
- * Projects Manager
- * Handles project card flip animations
- */
-const ProjectsManager = (() => {
-    // Private variables
-    const projectCards = document.querySelectorAll('.project-card');
-    const detailsButtons = document.querySelectorAll('.project-details-btn');
-    const backButtons = document.querySelectorAll('.project-back-btn');
-    
-    // Flip a project card to show details
-    const flipCard = (card) => {
-        if (!card) return;
-        
-        const content = card.querySelector('.project-content');
-        if (content) {
-            content.classList.add('flipped');
-        }
-    };
-    
-    // Flip a project card back to show front
-    const flipCardBack = (card) => {
-        if (!card) return;
-        
-        const content = card.querySelector('.project-content');
-        if (content) {
-            content.classList.remove('flipped');
-        }
-    };
-    
-    // Initialize projects manager
-    const init = () => {
-        // Add event listeners to details buttons
-        detailsButtons.forEach(button => {
-            button.addEventListener('click', (e) => {
-                e.preventDefault();
-                const card = button.closest('.project-card');
-                flipCard(card);
-            });
-        });
-        
-        // Add event listeners to back buttons
-        backButtons.forEach(button => {
-            button.addEventListener('click', (e) => {
-                e.preventDefault();
-                const card = button.closest('.project-card');
-                flipCardBack(card);
-            });
-        });
-        
-        // Add accessibility support with keyboard
-        projectCards.forEach(card => {
-            card.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    const content = card.querySelector('.project-content');
-                    if (content) {
-                        content.classList.toggle('flipped');
-                    }
-                }
-            });
-        });
-    };
-    
-    // Public API
-    return {
-        init,
-        flipCard,
-        flipCardBack
-    };
-})();
-
-/**
- * Form Manager
- * Handles form validation and submission
- */
-const FormManager = (() => {
-    // Private variables
-    const contactForm = document.getElementById('contactForm');
-    
-    // Validate form input
-    const validateForm = (form) => {
-        const inputs = form.querySelectorAll('input, textarea');
-        let isValid = true;
-        
-        inputs.forEach(input => {
-            // Reset error state
-            input.classList.remove('error');
-            
-            // Check if input is required and empty
-            if (input.hasAttribute('required') && !input.value.trim()) {
-                input.classList.add('error');
-                isValid = false;
-            }
-            
-            // Validate email format
-            if (input.type === 'email' && input.value.trim()) {
-                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                if (!emailRegex.test(input.value.trim())) {
-                    input.classList.add('error');
-                    isValid = false;
-                }
-            }
-        });
-        
-        return isValid;
-    };
-    
-    // Submit form data
-    const submitForm = async (form) => {
-        // In a real application, you would send the form data to a server
-        // For this example, we'll simulate a successful submission
-        
-        const formData = new FormData(form);
-        const formObject = {};
-        
-        // Convert FormData to a plain object
-        formData.forEach((value, key) => {
-            formObject[key] = value;
-        });
-        
-        // Simulate API call with a delay
-        return new Promise((resolve) => {
-            setTimeout(() => {
-                console.log('Form submitted:', formObject);
-                resolve({ success: true, message: 'Message sent successfully!' });
-            }, 1000);
-        });
-    };
-    
-    // Show form submission status message
-    const showStatusMessage = (form, message, isError = false) => {
-        // Remove any existing status message
-        const existingStatus = form.querySelector('.form-status');
-        if (existingStatus) {
-            existingStatus.remove();
-        }
-        
-        // Create status message element
-        const statusElement = document.createElement('div');
-        statusElement.className = `form-status ${isError ? 'error' : 'success'}`;
-        statusElement.textContent = message;
-        
-        // Add status message to form
-        form.appendChild(statusElement);
-        
-        // Remove status message after 5 seconds
-        setTimeout(() => {
-            statusElement.classList.add('fade-out');
-            setTimeout(() => {
-                statusElement.remove();
-            }, 500);
-        }, 5000);
-    };
-    
-    // Initialize form manager
-    const init = () => {
-        if (!contactForm) return;
-        
-        // Add form submission event listener
-        contactForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            
-            // Validate form
-            if (!validateForm(contactForm)) {
-                showStatusMessage(contactForm, 'Please fill in all required fields correctly.', true);
-                return;
-            }
-            
-            // Disable submit button and show loading state
-            const submitButton = contactForm.querySelector('.btn-submit');
-            const originalButtonText = submitButton.innerHTML;
-            submitButton.disabled = true;
-            submitButton.innerHTML = '<span>Sending...</span> <i class="fas fa-spinner fa-spin"></i>';
-            
-            try {
-                // Submit form data
-                const response = await submitForm(contactForm);
-                
-                if (response.success) {
-                    // Show success message
-                    showStatusMessage(contactForm, response.message);
-                    
-                    // Clear form
-                    contactForm.reset();
-                } else {
-                    // Show error message
-                    showStatusMessage(contactForm, response.message || 'Something went wrong. Please try again.', true);
-                }
-            } catch (error) {
-                console.error('Form submission error:', error);
-                showStatusMessage(contactForm, 'An error occurred. Please try again later.', true);
-            } finally {
-                // Re-enable submit button and restore original text
-                submitButton.disabled = false;
-                submitButton.innerHTML = originalButtonText;
-            }
-        });
-        
-        // Add input focus events for floating labels
-        const formInputs = contactForm.querySelectorAll('input, textarea');
-        formInputs.forEach(input => {
-            // Handle initial state
-            if (input.value.trim() !== '') {
-                input.classList.add('has-value');
-            }
-            
-            // Handle input events
-            input.addEventListener('input', () => {
-                if (input.value.trim() !== '') {
-                    input.classList.add('has-value');
-                } else {
-                    input.classList.remove('has-value');
-                }
-            });
-        });
-    };
-    
-    // Public API
-    return {
-        init,
-        validateForm,
-        submitForm
-    };
-})();
-
-/**
- * Scroll Manager
- * Handles smooth scrolling and scroll-to-top functionality
- */
-const ScrollManager = (() => {
-    // Private variables
-    const scrollLinks = document.querySelectorAll('a[href^="#"]');
-    const scrollToTopButton = document.getElementById('scrollToTop');
-    
-    // Smooth scroll to target element
-    const smoothScrollTo = (target, duration = 1000) => {
-        if (!target) return;
-        
-        const targetPosition = target.getBoundingClientRect().top + window.pageYOffset;
-        const startPosition = window.pageYOffset;
-        const distance = targetPosition - startPosition;
-        let startTime = null;
-        
-        // Animation function
-        const animation = (currentTime) => {
-            if (startTime === null) startTime = currentTime;
-            const timeElapsed = currentTime - startTime;
-            const progress = Math.min(timeElapsed / duration, 1);
-            const easeInOutCubic = progress < 0.5
-                ? 4 * progress * progress * progress
-                : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-            
-            window.scrollTo(0, startPosition + distance * easeInOutCubic);
-            
-            if (timeElapsed < duration) {
-                requestAnimationFrame(animation);
-            }
-        };
-        
-        // Start animation
-        requestAnimationFrame(animation);
-    };
-    
-    // Handle scroll to top button visibility
-    const handleScrollToTopButton = () => {
-        if (!scrollToTopButton) return;
-        
-        if (window.pageYOffset > 500) {
-            scrollToTopButton.classList.add('active');
-        } else {
-            scrollToTopButton.classList.remove('active');
-        }
-    };
-    
-    // Initialize scroll manager
-    const init = () => {
-        // Add event listeners to scroll links
-        scrollLinks.forEach(link => {
-            link.addEventListener('click', (e) => {
-                e.preventDefault();
-                
-                const targetId = link.getAttribute('href');
-                if (targetId === '#') return;
-                
-                const targetElement = document.querySelector(targetId);
-                
-                if (targetElement) {
-                    // Close mobile navigation menu if open
-                    if (NavigationManager) {
-                        NavigationManager.closeNavMenu();
-                    }
-                    
-                    // Smooth scroll to target
-                    smoothScrollTo(targetElement);
-                }
-            });
-        });
-        
-        // Add event listener to scroll to top button
-        if (scrollToTopButton) {
-            scrollToTopButton.addEventListener('click', () => {
-                smoothScrollTo(document.body, 800);
-            });
-        }
-        
-        // Add scroll event listener for scroll to top button
-        window.addEventListener('scroll', handleScrollToTopButton, { passive: true });
-        
-        // Initialize scroll to top button visibility
-        handleScrollToTopButton();
-    };
-    
-    // Public API
-    return {
-        init,
-        smoothScrollTo
-    };
-})();
-
-/**
- * Particles Manager
- * Sets up and controls the particles.js background in the hero section
- */
-const ParticlesManager = (() => {
-    // Configuration for particles.js
-    const particlesConfig = {
-        particles: {
-            number: {
-                value: 50,
-                density: {
-                    enable: true,
-                    value_area: 800
-                }
-            },
-            color: {
-                value: ['#0078D7', '#28A745', '#333333']
-            },
-            shape: {
-                type: ['circle', 'triangle'],
-                stroke: {
-                    width: 0,
-                    color: '#000000'
-                }
-            },
-            opacity: {
-                value: 0.5,
-                random: false,
-                anim: {
-                    enable: false,
-                    speed: 1,
-                    opacity_min: 0.1,
-                    sync: false
-                }
-            },
-            size: {
-                value: 3,
-                random: true,
-                anim: {
-                    enable: false,
-                    speed: 40,
-                    size_min: 0.1,
-                    sync: false
-                }
-            },
-            line_linked: {
-                enable: true,
-                distance: 150,
-                color: '#0078D7',
-                opacity: 0.2,
-                width: 1
-            },
-            move: {
-                enable: true,
-                speed: 2,
-                direction: 'none',
-                random: false,
-                straight: false,
-                out_mode: 'out',
-                bounce: false,
-                attract: {
-                    enable: false,
-                    rotateX: 600,
-                    rotateY: 1200
-                }
-            }
-        },
-        interactivity: {
-            detect_on: 'canvas',
-            events: {
-                onhover: {
-                    enable: true,
-                    mode: 'grab'
-                },
-                onclick: {
-                    enable: true,
-                    mode: 'push'
-                },
-                resize: true
-            },
-            modes: {
-                grab: {
-                    distance: 140,
-                    line_linked: {
-                        opacity: 0.5
-                    }
-                },
-                push: {
-                    particles_nb: 3
-                }
-            }
-        },
-        retina_detect: true
-    };
-    
-    // Dark mode particle configuration
-    const darkModeParticlesConfig = {
-        ...particlesConfig,
-        particles: {
-            ...particlesConfig.particles,
-            color: {
-                value: ['#1E90FF', '#3CB371', '#F8F9FA']
-            },
-            line_linked: {
-                ...particlesConfig.particles.line_linked,
-                color: '#1E90FF'
-            }
-        }
-    };
-    
-    // Update particles configuration based on theme
-    const updateParticlesTheme = () => {
-        if (!window.pJSDom || !window.pJSDom.length) return;
-        
-        const currentTheme = ThemeManager.getCurrentTheme();
-        const config = currentTheme === 'dark' ? darkModeParticlesConfig : particlesConfig;
-        
-        try {
-            window.pJSDom[0].pJS.particles.color.value = config.particles.color.value;
-            window.pJSDom[0].pJS.particles.line_linked.color = config.particles.line_linked.color;
-            
-            // Update particles
-            window.pJSDom[0].pJS.fn.particlesRefresh();
-        } catch (error) {
-            console.warn('Error updating particles theme:', error);
-        }
-    };
-    
-    // Initialize particles manager
-    const init = () => {
-        // Check if particles.js is loaded and particles container exists
-        if (typeof particlesJS === 'undefined' || !document.getElementById('particles-js')) {
-            console.warn('Particles.js library or container not found');
-            return;
-        }
-        
-        // Get current theme for initial configuration
-        const currentTheme = ThemeManager.getCurrentTheme();
-        const config = currentTheme === 'dark' ? darkModeParticlesConfig : particlesConfig;
-        
-        try {
-            // Initialize particles.js
-            particlesJS('particles-js', config);
-            
-            // Update particles theme when theme changes
-            const themeToggle = document.getElementById('themeToggle');
-            if (themeToggle) {
-                themeToggle.addEventListener('click', () => {
-                    setTimeout(updateParticlesTheme, 100);
-                });
-            }
-        } catch (error) {
-            console.error('Error initializing particles.js:', error);
-            
-            // Remove particles container if initialization fails
-            const particlesContainer = document.getElementById('particles-js');
-            if (particlesContainer) {
-                particlesContainer.style.display = 'none';
-            }
-        }
-    };
-    
-    // Public API
-    return {
-        init,
-        updateParticlesTheme
-    };
-})();
-
-/**
- * Performance Optimization and Error Recovery
+ * Vishav Nandha · Portfolio interactions
+ *
+ * Each feature lives in its own small function and is started at the bottom of
+ * this file. The page works without any of this: the script only adds polish
+ * (theme toggle, mobile menu, click-to-play videos, certificate viewer, etc.).
  */
 (() => {
-    // Optimize animations by using requestAnimationFrame
-    const optimizeAnimations = () => {
-        // Debounce scroll event handlers
-        const debounce = (func, wait = 10, immediate = true) => {
-            let timeout;
-            return function() {
-                const context = this, args = arguments;
-                const later = function() {
-                    timeout = null;
-                    if (!immediate) func.apply(context, args);
-                };
-                const callNow = immediate && !timeout;
-                clearTimeout(timeout);
-                timeout = setTimeout(later, wait);
-                if (callNow) func.apply(context, args);
-            };
-        };
-        
-        // Optimize scroll event handlers
-        const scrollHandlers = debounce(() => {
-            // Add your scroll-dependent functions here
-        }, 10);
-        
-        window.addEventListener('scroll', scrollHandlers, { passive: true });
+    'use strict';
+
+    const root = document.documentElement;
+    const $ = (selector, scope = document) => scope.querySelector(selector);
+    const $$ = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
+
+    const THEME_KEY = 'portfolio-theme-preference';
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    /** Listen for a media query change (older Safari only has addListener). */
+    const onMediaChange = (query, handler) => {
+        if (query.addEventListener) query.addEventListener('change', handler);
+        else if (query.addListener) query.addListener(handler);
     };
-    
-    // Monitor and recover from JavaScript errors
-    const setupErrorRecovery = () => {
-        window.addEventListener('error', (e) => {
-            console.error('JavaScript error:', e.message);
-            
-            // Attempt to recover basic functionality
+
+    /** True for clicks meant to open a link in a new tab or window. */
+    const isModifiedClick = (event) => event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0;
+
+    /* ----------------------------------------------------------------------
+       Theme: light / dark toggle, remembered between visits
+       (The first paint is handled by the tiny script in <head>.)
+       ---------------------------------------------------------------------- */
+    function initTheme() {
+        const toggle = $('#themeToggle');
+        const themeColor = $('meta[name="theme-color"]');
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+        const savedTheme = () => {
             try {
-                // Re-initialize critical components if they fail
-                if (e.message.includes('NavigationManager')) {
-                    NavigationManager.init();
+                const value = localStorage.getItem(THEME_KEY);
+                return value === 'light' || value === 'dark' ? value : null;
+            } catch (error) {
+                return null;
+            }
+        };
+
+        const apply = (theme) => {
+            root.setAttribute('data-theme', theme);
+            if (toggle) {
+                toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+            }
+            // Keeps the phone's browser bar the same colour as the page
+            if (themeColor) {
+                themeColor.setAttribute('content', getComputedStyle(root).getPropertyValue('--bg').trim());
+            }
+            document.dispatchEvent(new CustomEvent('themechange'));
+        };
+
+        apply(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+
+        if (toggle) {
+            toggle.addEventListener('click', () => {
+                const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                try {
+                    localStorage.setItem(THEME_KEY, next);
+                } catch (error) {
+                    /* Private browsing: the choice just will not be remembered */
                 }
-                
-                if (e.message.includes('ThemeManager')) {
-                    ThemeManager.init();
+                // Cross-fade between themes where the browser can do it
+                if (document.startViewTransition && !reducedMotion.matches) {
+                    document.startViewTransition(() => apply(next));
+                } else {
+                    apply(next);
                 }
-                
-                // Provide visual feedback for critical errors
-                const errorMessage = document.createElement('div');
-                errorMessage.className = 'error-notification';
-                errorMessage.textContent = 'An error occurred. Some features may not work properly.';
-                document.body.appendChild(errorMessage);
-                
-                // Remove error message after 5 seconds
-                setTimeout(() => {
-                    errorMessage.remove();
-                }, 5000);
-            } catch (recoverError) {
-                console.error('Error recovery failed:', recoverError);
+            });
+        }
+
+        // Follow the device setting until the visitor picks a theme themselves
+        onMediaChange(systemDark, (event) => {
+            if (!savedTheme()) apply(event.matches ? 'dark' : 'light');
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Mobile menu
+       ---------------------------------------------------------------------- */
+    function initNavigation() {
+        const header = $('#siteHeader');
+        const nav = $('#siteNav');
+        const toggle = $('#navToggle');
+        const backdrop = $('#navBackdrop');
+        if (!header || !nav || !toggle) return;
+
+        const isOpen = () => nav.classList.contains('is-open');
+
+        const setOpen = (open) => {
+            nav.classList.toggle('is-open', open);
+            header.classList.toggle('menu-open', open);
+            root.classList.toggle('nav-open', open);
+            toggle.setAttribute('aria-expanded', String(open));
+            toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        };
+
+        toggle.addEventListener('click', () => {
+            const open = !isOpen();
+            setOpen(open);
+            if (open) {
+                const firstLink = $('a', nav);
+                if (firstLink) firstLink.focus({ preventScroll: true });
             }
         });
-    };
-    
-    // Initialize performance optimizations and error recovery
-    const init = () => {
-        optimizeAnimations();
-        setupErrorRecovery();
-        
-        // Add event listener for page visibility changes
+
+        // Close after choosing a link, tapping outside, or pressing Escape
+        nav.addEventListener('click', (event) => {
+            if (event.target.closest('a')) setOpen(false);
+        });
+
+        if (backdrop) backdrop.addEventListener('click', () => setOpen(false));
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && isOpen()) {
+                setOpen(false);
+                toggle.focus();
+            }
+        });
+
+        // Close if keyboard focus moves on to the page behind the menu
+        header.addEventListener('focusout', (event) => {
+            if (isOpen() && event.relatedTarget && !header.contains(event.relatedTarget)) setOpen(false);
+        });
+
+        // Close when the window grows into the desktop layout (e.g. rotating a tablet)
+        onMediaChange(window.matchMedia('(min-width: 56em)'), () => setOpen(false));
+    }
+
+    /* ----------------------------------------------------------------------
+       Things that depend on how far the page is scrolled:
+       header background, back-to-top button, and the active menu link
+       ---------------------------------------------------------------------- */
+    function initScrollState() {
+        const header = $('#siteHeader');
+        const toTop = $('#toTop');
+        const targets = $$('.nav-link[href^="#"]')
+            .map((link) => ({ link, section: document.getElementById(link.getAttribute('href').slice(1)) }))
+            .filter((target) => target.section);
+
+        let queued = false;
+
+        const update = () => {
+            queued = false;
+            const y = window.scrollY || window.pageYOffset || 0;
+
+            if (header) header.classList.toggle('is-scrolled', y > 8);
+            if (toTop) toTop.classList.toggle('is-visible', y > 600);
+
+            // The active section is the last one whose top has passed a line 35% down the screen
+            const line = y + window.innerHeight * 0.35;
+            let current = null;
+            targets.forEach((target) => {
+                if (target.section.getBoundingClientRect().top + y <= line) current = target;
+            });
+            const atBottom = window.innerHeight + y >= root.scrollHeight - 2;
+            if (atBottom && targets.length) current = targets[targets.length - 1];
+
+            targets.forEach((target) => {
+                const active = target === current;
+                target.link.classList.toggle('is-active', active);
+                if (active) target.link.setAttribute('aria-current', 'location');
+                else target.link.removeAttribute('aria-current');
+            });
+        };
+
+        const request = () => {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(update);
+        };
+
+        window.addEventListener('scroll', request, { passive: true });
+        window.addEventListener('resize', request);
+        update();
+    }
+
+    /* ----------------------------------------------------------------------
+       Fade sections in as they scroll into view
+       ---------------------------------------------------------------------- */
+    function initReveal() {
+        const items = $$('[data-reveal]');
+        if (!items.length || reducedMotion.matches || !('IntersectionObserver' in window)) return;
+
+        // Only now does the CSS hide the items, so nothing stays hidden if this script fails
+        root.classList.add('reveal-on');
+
+        const observer = new IntersectionObserver((entries) => {
+            let order = 0;
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                // Items that appear together (a row of cards) come in one after another
+                entry.target.style.setProperty('--reveal-delay', `${Math.min(order, 5) * 80}ms`);
+                order += 1;
+                entry.target.classList.add('is-visible');
+                observer.unobserve(entry.target);
+            });
+        }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+
+        items.forEach((item) => observer.observe(item));
+    }
+
+    /* ----------------------------------------------------------------------
+       Hero role: the typewriter effect itself is CSS. This keeps the character
+       count in sync with the text and switches the effect off if the text is
+       too long to fit on one line.
+       ---------------------------------------------------------------------- */
+    function initTypedRole() {
+        const typed = $('#typedRole');
+        const text = typed && $('.typed-text', typed);
+        if (!typed || !text) return;
+
+        typed.style.setProperty('--chars', String(text.textContent.trim().length));
+
+        const fit = () => {
+            typed.classList.remove('typed--static');
+            if (text.scrollWidth > typed.parentElement.clientWidth) typed.classList.add('typed--static');
+        };
+
+        fit();
+        window.addEventListener('resize', fit);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    }
+
+    /* ----------------------------------------------------------------------
+       Project videos: show a lightweight thumbnail, and only load the real
+       YouTube player when someone presses play. Keeps the page fast.
+       ---------------------------------------------------------------------- */
+    function initVideos() {
+        let active = null;
+        let warmedUp = false;
+
+        // Start the connection to YouTube as soon as someone shows interest
+        const warmUp = () => {
+            if (warmedUp) return;
+            warmedUp = true;
+            ['https://www.youtube-nocookie.com', 'https://www.google.com'].forEach((href) => {
+                const link = document.createElement('link');
+                link.rel = 'preconnect';
+                link.href = href;
+                document.head.appendChild(link);
+            });
+        };
+
+        $$('.video-facade[data-video-id]').forEach((facade) => {
+            facade.addEventListener('pointerenter', warmUp);
+            facade.addEventListener('focus', warmUp);
+
+            facade.addEventListener('click', (event) => {
+                if (isModifiedClick(event)) return; // let "open in new tab" work normally
+                event.preventDefault();
+
+                // Only one video plays at a time: put the previous thumbnail back
+                if (active) active.player.replaceWith(active.facade);
+
+                const player = document.createElement('iframe');
+                player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(facade.dataset.videoId)}?autoplay=1&rel=0&playsinline=1`;
+                player.title = facade.dataset.videoTitle || 'Project demo video';
+                player.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+                player.allowFullscreen = true;
+                player.referrerPolicy = 'strict-origin-when-cross-origin';
+
+                facade.replaceWith(player);
+                player.focus({ preventScroll: true });
+                active = { player, facade };
+            });
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Certificate viewer: links marked with data-lightbox open in a pop-up
+       instead of leaving the page
+       ---------------------------------------------------------------------- */
+    function initLightbox() {
+        const dialog = $('#lightbox');
+        const links = $$('a[data-lightbox]');
+        // Without <dialog> support the links simply open the image in a new tab
+        if (!dialog || typeof dialog.showModal !== 'function' || !links.length) return;
+
+        const title = $('#lightboxTitle');
+        const openLink = $('#lightboxOpen');
+        const closeButton = $('#lightboxClose');
+        const stage = $('#lightboxStage');
+
+        const image = document.createElement('img');
+        image.id = 'lightboxImg';
+        image.alt = '';
+        stage.appendChild(image);
+
+        const markLoaded = () => stage.classList.add('is-loaded');
+        image.addEventListener('load', markLoaded);
+        image.addEventListener('error', markLoaded);
+
+        links.forEach((link) => {
+            link.addEventListener('click', (event) => {
+                if (isModifiedClick(event)) return;
+                event.preventDefault();
+
+                const label = link.dataset.title || link.textContent.trim();
+                stage.classList.remove('is-loaded');
+                title.textContent = label;
+                image.alt = label;
+                image.src = link.href;
+                openLink.href = link.href;
+
+                root.classList.add('is-locked');
+                dialog.showModal();
+            });
+        });
+
+        closeButton.addEventListener('click', () => dialog.close());
+
+        // Clicking the dark area around the image closes the viewer
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog || event.target === stage) dialog.close();
+        });
+
+        dialog.addEventListener('close', () => {
+            root.classList.remove('is-locked');
+            image.removeAttribute('src');
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Copy-to-clipboard buttons next to the email addresses and phone number
+       ---------------------------------------------------------------------- */
+    function initCopyButtons() {
+        const toast = $('#toast');
+        let toastTimer = 0;
+
+        const showToast = (message) => {
+            if (!toast) return;
+            toast.textContent = message;
+            toast.classList.add('is-visible');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2200);
+        };
+
+        const copyText = (text) => {
+            if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+
+            // Fallback for older browsers and non-https pages
+            return new Promise((resolve, reject) => {
+                const field = document.createElement('textarea');
+                field.value = text;
+                field.setAttribute('readonly', '');
+                field.style.position = 'fixed';
+                field.style.opacity = '0';
+                document.body.appendChild(field);
+                field.select();
+                const copied = document.execCommand('copy');
+                field.remove();
+                if (copied) resolve();
+                else reject(new Error('Copy command was rejected'));
+            });
+        };
+
+        $$('[data-copy]').forEach((button) => {
+            button.hidden = false;
+            let resetTimer = 0;
+
+            button.addEventListener('click', () => {
+                copyText(button.dataset.copy)
+                    .then(() => {
+                        button.classList.add('is-copied');
+                        showToast(`${button.dataset.copyLabel || 'Text'} copied`);
+                        clearTimeout(resetTimer);
+                        resetTimer = setTimeout(() => button.classList.remove('is-copied'), 1800);
+                    })
+                    .catch(() => showToast('Could not copy. Please copy it by hand.'));
+            });
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Back-to-top button
+       ---------------------------------------------------------------------- */
+    function initBackToTop() {
+        const button = $('#toTop');
+        if (!button) return;
+
+        button.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+            const brand = $('.brand');
+            if (brand) brand.focus({ preventScroll: true });
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Hero background: a slow-drifting network of dots drawn on a canvas.
+       It pauses whenever the hero is off screen or the tab is hidden, and
+       stays still for visitors who prefer reduced motion.
+       ---------------------------------------------------------------------- */
+    function initHeroCanvas() {
+        const canvas = $('#heroCanvas');
+        const hero = $('#home');
+        if (!canvas || !hero || !canvas.getContext) return;
+
+        const context = canvas.getContext('2d');
+        const POINTER_DISTANCE = 190;
+        const pointer = { x: null, y: null };
+
+        let width = 0;
+        let height = 0;
+        let linkDistance = 140;
+        let points = [];
+        let frame = 0;
+        let lastTime = 0;
+        let inView = true;
+        let dotColor = '10, 102, 201';
+        let accentColor = '11, 154, 132';
+
+        const readColors = () => {
+            const styles = getComputedStyle(root);
+            dotColor = styles.getPropertyValue('--net-rgb').trim() || dotColor;
+            accentColor = styles.getPropertyValue('--net-rgb-2').trim() || accentColor;
+        };
+
+        const createPoint = () => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: (Math.random() - 0.5) * 0.4,
+            radius: 1 + Math.random() * 1.6,
+            accent: Math.random() < 0.35,
+        });
+
+        const draw = () => {
+            context.clearRect(0, 0, width, height);
+            context.lineWidth = 1;
+
+            for (let i = 0; i < points.length; i += 1) {
+                const a = points[i];
+
+                for (let j = i + 1; j < points.length; j += 1) {
+                    const b = points[j];
+                    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (distance < linkDistance) {
+                        context.strokeStyle = `rgba(${dotColor}, ${(1 - distance / linkDistance) * 0.26})`;
+                        context.beginPath();
+                        context.moveTo(a.x, a.y);
+                        context.lineTo(b.x, b.y);
+                        context.stroke();
+                    }
+                }
+
+                // Dots near the mouse reach out to it
+                if (pointer.x !== null) {
+                    const distance = Math.hypot(a.x - pointer.x, a.y - pointer.y);
+                    if (distance < POINTER_DISTANCE) {
+                        context.strokeStyle = `rgba(${accentColor}, ${(1 - distance / POINTER_DISTANCE) * 0.55})`;
+                        context.beginPath();
+                        context.moveTo(a.x, a.y);
+                        context.lineTo(pointer.x, pointer.y);
+                        context.stroke();
+                    }
+                }
+            }
+
+            points.forEach((point) => {
+                context.fillStyle = `rgba(${point.accent ? accentColor : dotColor}, 0.6)`;
+                context.beginPath();
+                context.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
+                context.fill();
+            });
+        };
+
+        const step = (time) => {
+            // Scale movement by elapsed time so the speed is the same on 60Hz and 120Hz screens
+            const delta = lastTime ? Math.min((time - lastTime) / 16.67, 3) : 1;
+            lastTime = time;
+
+            points.forEach((point) => {
+                point.x += point.vx * delta;
+                point.y += point.vy * delta;
+                if (point.x < -20) point.x = width + 20;
+                else if (point.x > width + 20) point.x = -20;
+                if (point.y < -20) point.y = height + 20;
+                else if (point.y > height + 20) point.y = -20;
+            });
+
+            draw();
+            frame = requestAnimationFrame(step);
+        };
+
+        const stop = () => {
+            cancelAnimationFrame(frame);
+            frame = 0;
+            lastTime = 0;
+        };
+
+        const start = () => {
+            if (frame || !inView || document.hidden || reducedMotion.matches) return;
+            frame = requestAnimationFrame(step);
+        };
+
+        const resize = () => {
+            const bounds = canvas.getBoundingClientRect();
+            const ratio = Math.min(window.devicePixelRatio || 1, 2);
+            width = bounds.width;
+            height = bounds.height;
+            canvas.width = Math.round(width * ratio);
+            canvas.height = Math.round(height * ratio);
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+            // Fewer dots on small screens, more on large ones
+            const target = Math.max(14, Math.min(110, Math.round((width * height) / 15000)));
+            while (points.length < target) points.push(createPoint());
+            points.length = target;
+            // On very wide screens the dots sit further apart, so let the lines reach further too
+            linkDistance = Math.max(120, Math.min(220, Math.sqrt((width * height) / target) * 1.05));
+            points.forEach((point) => {
+                if (point.x > width) point.x = Math.random() * width;
+                if (point.y > height) point.y = Math.random() * height;
+            });
+
+            draw();
+        };
+
+        readColors();
+        resize();
+
+        if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+        else window.addEventListener('resize', resize);
+
+        if ('IntersectionObserver' in window) {
+            new IntersectionObserver((entries) => {
+                inView = entries[0].isIntersecting;
+                if (inView) start();
+                else stop();
+            }).observe(hero);
+        }
+
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-                // Resume animations when page becomes visible
-                ParticlesManager.updateParticlesTheme();
-            }
+            if (document.hidden) stop();
+            else start();
         });
-    };
-    
-    // Call initialization after DOM is loaded
-    document.addEventListener('DOMContentLoaded', init);
+
+        document.addEventListener('themechange', () => {
+            readColors();
+            draw();
+        });
+
+        onMediaChange(reducedMotion, () => {
+            if (reducedMotion.matches) stop();
+            else start();
+        });
+
+        hero.addEventListener('pointermove', (event) => {
+            if (event.pointerType !== 'mouse') return;
+            const bounds = canvas.getBoundingClientRect();
+            pointer.x = event.clientX - bounds.left;
+            pointer.y = event.clientY - bounds.top;
+            if (!frame) draw();
+        });
+
+        hero.addEventListener('pointerleave', () => {
+            pointer.x = null;
+            pointer.y = null;
+            if (!frame) draw();
+        });
+
+        start();
+    }
+
+    /* ----------------------------------------------------------------------
+       Small extras
+       ---------------------------------------------------------------------- */
+
+    /** Keeps the copyright year current. */
+    function initFooterYear() {
+        const year = $('#year');
+        if (year) year.textContent = String(new Date().getFullYear());
+    }
+
+    /** Printing: use the light theme and expand every "Key features" list. */
+    function initPrint() {
+        let printing = false;
+        let themeBefore = null;
+        let closedDetails = [];
+
+        window.addEventListener('beforeprint', () => {
+            if (printing) return; // some browsers fire this twice
+            printing = true;
+            themeBefore = root.getAttribute('data-theme');
+            root.setAttribute('data-theme', 'light');
+            closedDetails = $$('details:not([open])');
+            closedDetails.forEach((details) => { details.open = true; });
+        });
+
+        window.addEventListener('afterprint', () => {
+            if (!printing) return;
+            printing = false;
+            if (themeBefore) root.setAttribute('data-theme', themeBefore);
+            closedDetails.forEach((details) => { details.open = false; });
+            closedDetails = [];
+        });
+    }
+
+    /* ----------------------------------------------------------------------
+       Start everything. One feature failing never stops the others.
+       ---------------------------------------------------------------------- */
+    [
+        initTheme,
+        initNavigation,
+        initScrollState,
+        initReveal,
+        initTypedRole,
+        initVideos,
+        initLightbox,
+        initCopyButtons,
+        initBackToTop,
+        initHeroCanvas,
+        initFooterYear,
+        initPrint,
+    ].forEach((start) => {
+        try {
+            start();
+        } catch (error) {
+            console.error(`Portfolio: "${start.name}" could not start.`, error);
+        }
+    });
 })();
